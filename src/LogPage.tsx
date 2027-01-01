@@ -1,81 +1,98 @@
+import { Plus, Search as Glass, Settings } from 'lucide-react'
 import { useState } from 'react'
 import { EntryForm, type Draft } from './EntryForm'
+import { TaskIcon } from './icons'
 import { clsOf, csv, entriesIn, entriesOn, gaps, moneyOf, multOf, searchText, settings, signed, taskOf, titleOf, totals } from './logic'
-import { dateLabel, dur, hm, nowMin, range, today, type Period } from './time'
+import { TaskList } from './TaskForm'
+import { dateLabel, dur, hm, nowMin, periodLabel, range, today, type Period } from './time'
 import type { Entry } from './types'
-import { DateNav, download, Field, Seg, Sheet, starText, useStore } from './ui'
+import { Bar, DateBox, DateHead, download, Seg, Sheet, StarRow, useStore } from './ui'
 
 export const Money = ({ n }: { n: number }) => <span className={n > 0 ? 'plus' : n < 0 ? 'minus' : ''}>{signed(n)}</span>
 
 export function EntryCard({ e, onClick }: { e: Entry; onClick?: () => void }) {
   const { store } = useStore()
   const t = taskOf(store, e.taskId), min = e.end - e.start, title = titleOf(t, e), mult = multOf(t, e.rating)
+  const tags = [
+    e.emotion, ...(title === t.name ? e.chips ?? [] : []), e.value ? `${e.value.toLocaleString()}${t.kpi?.unit ?? ''}` : '',
+    e.checks?.length ? `말 점검 ${e.checks.length}` : '',
+  ].filter(Boolean)
   const lines = [
-    [e.emotion, ...(e.triggers ?? [])].filter(Boolean).join(', '),
-    title === t.name ? e.chips?.join(', ') : '', e.name,
-    t.id !== 'r-move' && e.done?.length ? `✓ ${e.done.map((d) => d.title).join(', ')}` : '',
-    e.value ? `수행값 ${e.value}${t.kpi?.unit ?? ''}` : '',
-    e.checks?.length ? `지킨 것: ${e.checks.join(', ')}` : '', e.reasons?.join(', '), e.fact, e.memo,
+    e.name, t.id !== 'r-move' && e.done?.length ? `✓ ${e.done.map((d) => d.title).join(', ')}` : '',
+    [...(e.triggers ?? []), ...(e.reasons ?? [])].join(', '), e.fact, e.answers?.filter((a) => a.a).map((a) => a.a).join(' / '), e.memo,
   ].filter(Boolean)
   return (
     <button className="entry" onClick={onClick}>
-      <span className="clock">{hm(e.start)}<br />{hm(e.end)}</span>
-      <span className="main-col"><b><span className="emo">{t.icon}</span>{title}</b>{e.rating ? <small className="rate" aria-label={`별점 ${e.rating}점`}>{starText(e.rating)}</small> : null}{lines.map((l, i) => <small key={i}>{l}</small>)}</span>
-      <span className="side"><small>{dur(min)}</small>{clsOf(t, min) !== 'none' && e.wage > 0 && <Money n={moneyOf(t, e)} />}{mult !== 1 && <small>×{mult}</small>}</span>
+      <span className="clock"><b>{hm(e.start)}</b><i>~ {hm(e.end)}</i></span>
+      <TaskIcon icon={t.icon} size={24} />
+      <span className="main-col"><b>{title}{tags.map((x) => <em className="tag" key={x}>{x}</em>)}</b>{lines.map((l, i) => <small key={i}>{l}</small>)}</span>
+      <span className="side"><em className="pill">{dur(min)}</em>{e.rating ? <StarRow n={e.rating} /> : null}{clsOf(t, min) !== 'none' && e.wage > 0 && <span className="won"><Money n={moneyOf(t, e)} />{mult !== 1 && <small> (×{mult})</small>}</span>}</span>
     </button>
   )
 }
 
-function Search({ onClose, onOpen }: { onClose: () => void; onOpen: (e: Entry) => void }) {
+interface Filter { p: Period; date: string; q: string; memo: boolean; name: boolean }
+
+function Query({ from, onClose, onApply }: { from: Filter; onClose: () => void; onApply: (f: Filter) => void }) {
   const { store } = useStore()
-  const [p, setP] = useState<Period>('month')
-  const [date, setDate] = useState(today())
-  const [q, setQ] = useState('')
-  const [memoOnly, setMemo] = useState(false)
-  const [nameOnly, setName] = useState(false)
-  const k = q.trim().toLowerCase()
-  const hit = entriesIn(store, ...range(p, date)).filter((e) => {
-    const t = taskOf(store, e.taskId)
-    return (!memoOnly || e.memo) && (!k || (nameOnly ? t.name.toLowerCase() : searchText(t, e)).includes(k))
-  })
-  const sum = totals(store, hit)
+  const [f, setF] = useState(from)
+  const set = (x: Partial<Filter>) => setF({ ...f, ...x })
   return (
-    <Sheet title="기록 찾기" onClose={onClose} footer={<button className="ghost" disabled={!hit.length} onClick={() => download(`시간기록_${range(p, date).join('_')}.csv`, csv(store, hit), 'text/csv')}>결과 내보내기 (CSV)</button>}>
-      <Seg label="기간" value={p} options={[['day', '일간'], ['week', '주간'], ['month', '월간'], ['year', '연간']]} onChange={setP} />
-      <DateNav period={p} date={date} onChange={setDate} />
-      <Field label="검색어"><input type="search" aria-label="검색어" value={q} placeholder="과제, 메모, 책 제목" onChange={(e) => setQ(e.target.value)} /></Field>
-      <div className="row"><label className="check"><input type="checkbox" checked={memoOnly} onChange={(e) => setMemo(e.target.checked)} />메모 있는 것만</label><label className="check"><input type="checkbox" checked={nameOnly} onChange={(e) => setName(e.target.checked)} />과제명만 검색</label></div>
-      <p className="hint">{hit.length}건, {dur(sum.prod + sum.unprod + sum.none)}, {signed(sum.net)}</p>
-      {[...hit].reverse().slice(0, 200).map((e, i, a) => <div key={e.id}>{a[i - 1]?.date !== e.date && <h3>{dateLabel(e.date)}</h3>}<EntryCard e={e} onClick={() => onOpen(e)} /></div>)}
-      {hit.length > 200 && <p className="hint">최근 200건만 보여 줍니다. 기간이나 검색어를 좁혀 보세요.</p>}
+    <Sheet title="타임라인 조회" onClose={onClose} footer={<button className="main full" onClick={() => onApply(f)}>조회</button>}>
+      <div className="field"><span className="label">보기</span>
+        <div className="even"><Seg label="기간" value={f.p} options={[['day', '일간'], ['week', '주간'], ['month', '월간'], ['year', '연간']]} onChange={(p) => set({ p })} /></div>
+        <DateBox period={f.p} date={f.date} onChange={(date) => set({ date })} /></div>
+      <div className="field"><div className="lab"><b>필터</b><button className="link" onClick={() => set({ q: '', memo: false, name: false })}>필터 해제</button></div>
+        <input type="search" className="roundin" aria-label="검색어" value={f.q} placeholder="과제, 메모, 책 제목" onChange={(e) => set({ q: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) onApply(f) }} />
+        <div className="checks"><label className="check"><input type="checkbox" checked={f.memo} onChange={(e) => set({ memo: e.target.checked })} />메모만 보기</label><label className="check"><input type="checkbox" checked={f.name} onChange={(e) => set({ name: e.target.checked })} />과제명만 검색하기</label></div>
+        <div className="end"><button className="link" onClick={() => download(`시간기록_${range(f.p, f.date).join('_')}.csv`, csv(store, match(store, f)), 'text/csv')}>내보내기</button></div></div>
     </Sheet>
   )
 }
+const match = (store: ReturnType<typeof useStore>['store'], f: Filter) => {
+  const k = f.q.trim().toLowerCase()
+  return entriesIn(store, ...range(f.p, f.date)).filter((e) => {
+    const t = taskOf(store, e.taskId)
+    return (!f.memo || e.memo) && (!k || (f.name ? t.name.toLowerCase() : searchText(t, e)).includes(k))
+  })
+}
 
-export function LogPage({ date, setDate, go }: { date: string; setDate: (d: string) => void; go: (tab: string) => void }) {
+export function LogPage({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const { store } = useStore()
   const [draft, setDraft] = useState<Draft | null>(null)
-  const [search, setSearch] = useState(false)
-  const es = entriesOn(store, date), sum = totals(store, es), now = today()
-  const until = date < now ? 1440 : date === now ? nowMin() : 0
-  const holes = gaps(es, until).filter(([a, b]) => b - a >= 5)
+  const [query, setQuery] = useState(false)
+  const [list, setList] = useState(false)
+  const [filter, setFilter] = useState<Filter | null>(null)
+  const now = today(), es = entriesOn(store, date), until = date < now ? 1440 : date === now ? nowMin() : 0
+  const holes = es.length ? gaps(es, until).filter(([a, b]) => b - a >= 5) : []
   const rows = [...es.map((e) => ({ at: e.start, e })), ...holes.map((g) => ({ at: g[0], g }))].sort((a, b) => a.at - b.at)
-  const empty = gaps(es, until).reduce((a, [x, y]) => a + y - x, 0)
+  const hit = filter ? match(store, filter) : [], sum = totals(store, filter ? hit : es)
+  const apply = (f: Filter) => {
+    setQuery(false)
+    setDate(f.date)
+    setFilter(f.p === 'day' && !f.q.trim() && !f.memo ? null : f)
+  }
   return (
     <>
-      <div className="top"><DateNav period="day" date={date} onChange={setDate} /><button className="icon" aria-label="기록 찾기" onClick={() => setSearch(true)}>⌕</button></div>
-      <section className="summary">
-        <div><small>{date === now ? '오늘의 가치' : '하루의 가치'}</small><strong className="hero"><Money n={sum.net} /></strong></div>
-        <dl><dt>생산적</dt><dd>{dur(sum.prod)}</dd><dt>비생산적</dt><dd>{dur(sum.unprod)}</dd><dt>빈 시간</dt><dd>{dur(empty)}</dd></dl>
-      </section>
-      {!settings(store).wage && <button className="notice" onClick={() => go('settings')}>시급을 입력하면 시간이 금액으로 보입니다. 설정하기 ›</button>}
-      <div className="list">
-        {rows.map((r) => 'e' in r ? <EntryCard key={r.e.id} e={r.e} onClick={() => setDraft(r.e)} />
-          : <button key={`g${r.at}`} className="gap" onClick={() => setDraft({ date, start: r.g[0], end: r.g[1] })}><span>{hm(r.g[0])}–{hm(r.g[1])}</span>{dur(r.g[1] - r.g[0])} 비어 있음<b>＋</b></button>)}
-        {!rows.length && <p className="empty">아직 기록이 없습니다.</p>}
-      </div>
-      <button className="fab" aria-label="시간 기록하기" onClick={() => setDraft({ date, start: es.reduce((a, e) => Math.max(a, e.end), 0) % 1440 })}>＋</button>
-      {search && <Search onClose={() => setSearch(false)} onOpen={setDraft} />}
+      <main className="page">
+        {filter ? <header className="head"><div className="datepick"><strong>{periodLabel(filter.p, filter.date)}</strong>{filter.q.trim() && <small>‘{filter.q.trim()}’</small>}</div><button className="link" onClick={() => setFilter(null)}>조회 끝내기</button></header>
+          : <DateHead period="day" date={date} onChange={setDate} />}
+        <p className="sumline">{filter && <span>{hit.length}건</span>}<span>생산적 <b>{dur(sum.prod)}</b></span><span>비생산적 <b>{dur(sum.unprod)}</b></span>{settings(store).wage || sum.net ? <b className="net"><Money n={sum.net} /></b> : <a className="net" href="#account">시급 입력하기</a>}</p>
+        <div className="list">
+          {filter ? [...hit].reverse().slice(0, 300).map((e, i, a) => <div key={e.id}>{a[i - 1]?.date !== e.date && <h3>{dateLabel(e.date)}</h3>}<EntryCard e={e} onClick={() => setDraft(e)} /></div>)
+            : rows.map((r) => 'e' in r ? <EntryCard key={r.e.id} e={r.e} onClick={() => setDraft(r.e)} />
+              : <button key={`g${r.at}`} className="gap" onClick={() => setDraft({ date, start: r.g[0], end: r.g[1] })}>{hm(r.g[0])} ~ {hm(r.g[1])}<span>{dur(r.g[1] - r.g[0])} 비어 있음</span><Plus size={16} aria-hidden /></button>)}
+          {filter && hit.length > 300 && <p className="hint">최근 300건만 보여 줍니다. 기간이나 검색어를 좁혀 보세요.</p>}
+          {!(filter ? hit : rows).length && <p className="empty">{filter ? '조건에 맞는 기록이 없습니다.' : <>아직 기록이 없습니다.<br />아래 검은 + 버튼을 눌러 기록해 보세요.</>}</p>}
+        </div>
+      </main>
+      <Bar>
+        <button aria-label="과제 설정" onClick={() => setList(true)}><Settings size={26} strokeWidth={1.6} aria-hidden /></button>
+        <button aria-label="시간 기록하기" className="plusbtn" onClick={() => setDraft({ date, start: es.reduce((a, e) => Math.max(a, e.end), 0) % 1440 })}><Plus size={26} aria-hidden /></button>
+        <button aria-label="타임라인 조회" onClick={() => setQuery(true)}><Glass size={25} strokeWidth={1.6} aria-hidden /></button>
+      </Bar>
+      {query && <Query from={filter ?? { p: 'day', date, q: '', memo: false, name: false }} onClose={() => setQuery(false)} onApply={apply} />}
+      {list && <TaskList onClose={() => setList(false)} />}
       {draft && <EntryForm draft={draft} onClose={() => setDraft(null)} />}
     </>
   )

@@ -1,13 +1,17 @@
+import { ChevronDown, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { CLS_NAME, FEEL_BAD, FEEL_GOOD, RATING_NAME, TRIGGERS } from './catalog'
-import { average, checkId, checksOn, clsOf, entriesOn, formOf, index, isMinutes, itemsOf, moneyOf, overlaps, reasonsFor, settings, signed, split, taskOf, tasks, todosOf } from './logic'
+import { Face, TaskIcon } from './icons'
+import { average, checkId, checksOn, clsOf, entriesOn, formOf, index, isMinutes, itemsOf, moneyOf, multOf, overlaps, reasonsFor, settings, signed, split, taskOf, tasks, todosOf } from './logic'
 import { uid } from './store'
 import { addDays, dur, hm, nowMin, today } from './time'
 import type { Cls, Entry, Task, Todo } from './types'
-import { Adder, Chips, Field, NumberInput, Seg, Sheet, Stars, TimeField, useStore } from './ui'
+import { Area, Chips, Field, ListField, NumberInput, Seg, Sheet, Stars, TimeField, useStore } from './ui'
 
-export function TaskPicker({ value, onPick }: { value: string; onPick: (t: Task) => void }) {
+/** 선택 상자를 누르면 바로 아래로 과제 목록이 펼쳐진다 */
+export function TaskSelect({ t, label, onPick }: { t: Task; label: string; onPick: (t: Task) => void }) {
   const { store } = useStore()
+  const [open, setOpen] = useState(!t.id)
   const [q, setQ] = useState('')
   const [cls, setCls] = useState<Cls | 'all'>('all')
   const all = tasks(store)
@@ -16,21 +20,49 @@ export function TaskPicker({ value, onPick }: { value: string; onPick: (t: Task)
     for (const e of store.list<Entry>('entry')) if (e.date >= from) n.set(e.taskId, (n.get(e.taskId) ?? 0) + 1)
     return [...n].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => id)
   }, [store.version])
-  const shown = all.filter((t) => (cls === 'all' || t.cls === cls) && t.name.toLowerCase().includes(q.trim().toLowerCase()))
-  const quick = q || cls !== 'all' ? [] : [...all.filter((t) => t.fav), ...recent.map((id) => taskOf(store, id)).filter((t) => t.id && !t.hidden && !t.fav)]
-  const row = (t: Task) => <button key={t.id} type="button" className="taskrow" aria-pressed={t.id === value} onClick={() => onPick(t)}><span className="emo">{t.icon}</span>{t.name}<small>{CLS_NAME[t.cls]}</small></button>
+  const shown = all.filter((x) => (cls === 'all' || x.cls === cls) && x.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const quick = q || cls !== 'all' ? [] : [...all.filter((x) => x.fav), ...recent.map((id) => taskOf(store, id)).filter((x) => x.id && !x.hidden && !x.fav)]
+  const row = (x: Task) => <button key={x.id} type="button" className="taskrow" aria-pressed={x.id === t.id} onClick={() => { onPick(x); setOpen(false); setQ('') }}><TaskIcon icon={x.icon} />{x.name}<small>{CLS_NAME[x.cls]}</small></button>
   return (
-    <div className="picker">
-      <input type="search" aria-label="과제 검색" placeholder="과제 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-      <Seg label="분류" value={cls} options={[['all', '전체'], ['prod', '생산적'], ['unprod', '비생산적'], ['none', '그 외']]} onChange={setCls} />
-      {quick.length > 0 && <><h3>자주 쓰는 과제</h3>{quick.map(row)}<h3>전체</h3></>}
-      {shown.map(row)}
-      {!shown.length && <p className="empty">찾는 과제가 없습니다. 설정에서 추가할 수 있습니다.</p>}
+    <Field label={label}>
+      <button type="button" className="select" aria-expanded={open} onClick={() => setOpen(!open)}>{t.id ? <><TaskIcon icon={t.icon} />{t.name}</> : <span className="ph">과제를 골라 주세요</span>}<ChevronDown size={18} aria-hidden /></button>
+      {open && <div className="picker">
+        <input type="search" aria-label="과제 검색" placeholder="과제 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Seg label="분류" value={cls} options={[['all', '전체'], ['prod', '생산적'], ['unprod', '비생산적'], ['none', '그 외']]} onChange={setCls} />
+        <div className="options">
+          {quick.length > 0 && <><h3>자주 쓰는 과제</h3>{quick.map(row)}<h3>전체</h3></>}
+          {shown.map(row)}
+          {!shown.length && <p className="empty">찾는 과제가 없습니다. 시간기록 화면의 톱니바퀴에서 추가할 수 있습니다.</p>}
+        </div>
+      </div>}
+    </Field>
+  )
+}
+
+/** 날짜, 시작–종료, 빠른 버튼 */
+export function When({ date, start, end, others, hint, onDate, onTime }: {
+  date: string; start: number | null; end: number | null; others: { start: number; end: number }[]; hint?: string
+  onDate: (d: string) => void; onTime: (s: number | null, e: number | null) => void
+}) {
+  const [focus, setFocus] = useState<'start' | 'end'>('end')
+  return (
+    <div className="field">
+      <div className="when">
+        <input type="date" aria-label="날짜" value={date} onChange={(x) => x.target.value && onDate(x.target.value)} />
+        <div><TimeField label="시작 시각" value={start} onFocus={() => setFocus('start')} onChange={(v) => onTime(v, end)} /><span>–</span><TimeField label="종료 시각" value={end} onFocus={() => setFocus('end')} onChange={(v) => onTime(start, v)} /></div>
+        {hint && <p className="hint">{hint}</p>}
+      </div>
+      <QuickTime date={date} start={start} end={end} focus={focus} others={others} set={onTime} />
     </div>
   )
 }
 
-export function QuickTime({ date, start, end, focus, others, set }: {
+export function Memo({ label, hint, value, onChange }: { label: string; hint?: string; value: string; onChange: (s: string) => void }) {
+  const { store } = useStore()
+  return <Field label={label} right={<div className="emos">{settings(store).emojis.slice(0, 6).map((m, i) => <button key={i} type="button" className="sq" aria-label={`${m} 넣기`} onClick={() => onChange(value + m)}>{m}</button>)}</div>}><Area rows={2} label="메모" hint={hint} value={value} onChange={onChange} /></Field>
+}
+
+function QuickTime({ date, start, end, focus, others, set }: {
   date: string; start: number | null; end: number | null; focus: 'start' | 'end'
   others: { start: number; end: number }[]; set: (s: number | null, e: number | null) => void
 }) {
@@ -47,7 +79,7 @@ export function QuickTime({ date, start, end, focus, others, set }: {
   return (
     <div className="quick">
       <div>{[-5, -10, -15, -30, 5, 10, 15, 30].map((n) => <button key={n} type="button" onClick={() => move(n)}>{n > 0 ? '+' : '−'}{Math.abs(n)}</button>)}</div>
-      <div><button type="button" onClick={() => put(nowMin())}>지금</button><button type="button" onClick={() => set(others.reduce((a, e) => Math.max(a, e.end), 0), end)}>마지막</button><button type="button" onClick={fill}>빈칸 채우기</button><button type="button" onClick={() => set(start, 1440)}>하루 끝</button></div>
+      <div><button type="button" onClick={() => put(nowMin())}>지금</button><button type="button" onClick={() => set(others.reduce((a, e) => Math.max(a, e.end), 0), end)}>마지막</button><button type="button" onClick={fill}>갭채우기</button><button type="button" onClick={() => set(start, 1440)}>하루끝</button></div>
     </div>
   )
 }
@@ -60,8 +92,6 @@ export function EntryForm({ draft, onClose }: { draft: Draft; onClose: () => voi
   const [e, setE] = useState<Draft>(draft)
   const [start, setStart] = useState<number | null>(draft.start ?? null)
   const [end, setEnd] = useState<number | null>(draft.end ?? null)
-  const [focus, setFocus] = useState<'start' | 'end'>('end')
-  const [picking, setPicking] = useState(!draft.taskId)
   const [touched, touch] = useState(false)
   const [err, setErr] = useState('')
   const set = (p: Partial<Entry>) => { touch(true); setErr(''); setE((c) => ({ ...c, ...p })) }
@@ -82,7 +112,6 @@ export function EntryForm({ draft, onClose }: { draft: Draft; onClose: () => voi
   const pick = (n: Task) => {
     const ticked = n.list === 'daily' ? itemsOf(store, n.id).filter((i) => checksOn(store, n.id, e.date).some((c) => c.itemId === i.id && !c.entryId)).map(({ id, title }) => ({ id, title })) : []
     if (n.id !== t.id) set({ taskId: n.id, rating: undefined, reasons: [], chips: [], checks: [], name: '', done: ticked, answers: undefined, value: undefined, emotion: undefined, trigger: undefined, triggers: [], fact: undefined, interp: undefined, truth: undefined })
-    setPicking(false)
   }
   const addItem = (title: string) => {
     const id = uid(), order = Date.now()
@@ -124,48 +153,49 @@ export function EntryForm({ draft, onClose }: { draft: Draft; onClose: () => voi
   }
   const remove = () => { if (confirm('이 기록을 삭제할까요?')) { release(e.id!); store.del(e.id!); onClose() } }
 
-  if (picking) return <Sheet title="과제 선택" onClose={() => (t.id ? setPicking(false) : onClose())}><TaskPicker value={t.id} onPick={pick} /></Sheet>
   const avg = average(store, t.id)
+  const gain = parts.reduce((a, p) => a + moneyOf(t, { ...p, rating: e.rating, wage }), 0), mult = multOf(t, e.rating)
+  const must = (b?: boolean) => (b ? ' (필수)' : '')
+  const answer = (q: string, a: string) => { const cur = e.answers ?? []; set({ answers: cur.some((y) => y.q === q) ? cur.map((y) => (y.q === q ? { q, a } : y)) : [...cur, { q, a }] }) }
+  const tick = (x: { id: string; title: string }, on: boolean) => set({ done: on ? [...done, { id: x.id, title: x.title }] : done.filter((d) => d.id !== x.id) })
   return (
-    <Sheet title={e.id ? '기록 수정' : '시간 기록'} onClose={onClose} touched={touched}
-      footer={<>{e.id && <button className="ghost" onClick={remove}>삭제</button>}<button className="main" onClick={save}>{e.id ? '저장' : '기록'}{minutes > 0 && clsOf(t, minutes) !== 'none' && wage > 0 ? ` ${signed(parts.reduce((a, p) => a + moneyOf(t, { ...p, rating: e.rating, wage }), 0))}` : ''}</button></>}>
-      <button className="select" onClick={() => setPicking(true)}><span className="emo">{t.icon}</span>{t.name}<span aria-hidden>⌄</span></button>
-      <div className="when">
-        <input type="date" aria-label="날짜" value={e.date} onChange={(x) => x.target.value && set({ date: x.target.value })} />
-        <div><TimeField label="시작 시각" value={start} onFocus={() => setFocus('start')} onChange={(v) => { setStart(v); setErr('') }} /><span>–</span><TimeField label="종료 시각" value={end} onFocus={() => setFocus('end')} onChange={(v) => { setEnd(v); setErr('') }} /></div>
-        <p className="hint">{minutes ? dur(minutes) : avg ? `최근 30일 평균 ${dur(avg)}` : '숫자 네 자리로 적으면 됩니다. 예: 0930'}{parts.length > 1 && ` · ${hm(0)}을 기준으로 이틀로 나눠 저장합니다`}</p>
-        {clash && <p className="warn">다른 기록과 시간이 겹칩니다.</p>}
-      </div>
-      <QuickTime date={e.date} start={start} end={end} focus={focus} others={others} set={(a, b) => { touch(true); setStart(a); setEnd(b) }} />
+    <Sheet title={e.id ? '과제 기록 수정' : '과제 기록'} onClose={onClose} touched={touched}
+      footer={<>{e.id && <button className="link" onClick={remove}>삭제</button>}{minutes > 0 && clsOf(t, minutes) !== 'none' && wage > 0 && <span className={`gain ${gain > 0 ? 'plus' : 'minus'}`}>{signed(gain)}{mult !== 1 && <small> (×{mult})</small>}</span>}<button className="main" onClick={save}>{e.id ? '저장' : '기록'}</button></>}>
+      <TaskSelect t={t} label="과제 선택" onPick={pick} />
+      <When date={e.date} start={start} end={end} others={others} onDate={(date) => set({ date })} onTime={(a, b) => { if (a !== start || b !== end) { touch(true); setErr('') } setStart(a); setEnd(b) }}
+        hint={minutes ? dur(minutes) + (parts.length > 1 ? `, ${hm(0)}을 기준으로 이틀로 나눠 저장합니다` : '') : avg ? `최근 30일 평균 ${dur(avg)}` : '숫자 네 자리로 적으면 됩니다. 예: 0930'} />
+      {clash && <p className="warn">다른 기록과 시간이 겹칩니다.</p>}
 
-      {t.list && <Field label={t.listLabel ?? '할 일'}>
-        {list.map((x) => <label className="check" key={x.id}><input type="checkbox" checked={done.some((d) => d.id === x.id)} onChange={(ev) => set({ done: ev.target.checked ? [...done, { id: x.id, title: x.title }] : done.filter((d) => d.id !== x.id) })} />{x.title}</label>)}
-        <Adder placeholder="목록에 추가" onAdd={addItem} />
-      </Field>}
-      {showValue && <Field label="오늘의 수행값"><NumberInput label="오늘의 수행값" value={e.value ?? 0} suffix={t.kpi!.unit} onChange={(value) => set({ value: value || undefined })} /></Field>}
-      {f.name && <Field label={f.name.label + (f.name.required ? ' (필수)' : '')}><input aria-label={f.name.label} value={e.name ?? ''} placeholder={f.name.hint} onChange={(x) => set({ name: x.target.value })} /></Field>}
-      {f.chips && <Field label={f.chips.label + (f.chips.required ? ' (필수)' : '')}><Chips options={f.chips.options} value={e.chips ?? []} onChange={(chips) => set({ chips })} /></Field>}
-      {f.checks && <Field label={f.checks.label}><Chips options={f.checks.options} value={e.checks ?? []} onChange={(checks) => set({ checks })} /></Field>}
+      {t.id && <>
+        {t.list && <ListField label={t.id === 'read' ? '읽을 예정' : `${t.listLabel ?? '할 일'} 목록`} name={`${t.listLabel ?? '할 일'} 추가`} onAdd={addItem}>
+          {list.map((x) => <label className="check" key={x.id}><input type="checkbox" checked={done.some((d) => d.id === x.id)} onChange={(ev) => tick(x, ev.target.checked)} />{x.title}</label>)}
+          {!list.length && <p className="hint">오른쪽 + 버튼으로 목록을 만들어 보세요.</p>}
+        </ListField>}
+        {showValue && <div className="field inline" role="group" aria-label="오늘의 수행값"><b>오늘의 수행값</b><NumberInput label="오늘의 수행값" value={e.value ?? 0} suffix={t.kpi!.unit} onChange={(value) => set({ value: value || undefined })} /></div>}
+        {f.name && t.id !== 'read' && <Field label={f.name.label + must(f.name.required)}><input aria-label={f.name.label} value={e.name ?? ''} placeholder={f.name.hint} onChange={(x) => set({ name: x.target.value })} /></Field>}
+        {f.chips && <Field label={f.chips.label + must(f.chips.required)}><Chips options={f.chips.options} value={e.chips ?? []} onChange={(chips) => set({ chips })} /></Field>}
+        {f.checks && <Field label={f.checks.label}>{f.checks.options.map((o) => <label className="check" key={o}><input type="checkbox" checked={!!e.checks?.includes(o)} onChange={(x) => set({ checks: x.target.checked ? [...(e.checks ?? []), o] : e.checks!.filter((c) => c !== o) })} />{o}</label>)}</Field>}
 
-      {f.feel && <Field label="감정 (필수)"><Chips single options={f.feel === 'good' ? FEEL_GOOD : FEEL_BAD} value={e.emotion ? [e.emotion] : []} onChange={([emotion]) => set({ emotion })} /></Field>}
-      {f.feel === 'good' && <Field label="무엇이 그렇게 느끼게 했나요?"><textarea aria-label="느낀 이유" value={e.fact ?? ''} onChange={(x) => set({ fact: x.target.value })} /></Field>}
-      {f.feel === 'bad' && <>
-        <Field label="어디에서 왔나요?"><Seg label="원인" value={e.trigger ?? ''} options={Object.keys(TRIGGERS).map((x) => [x, x])} onChange={(trigger) => set({ trigger, triggers: [] })} />{e.trigger && <Chips options={TRIGGERS[e.trigger]} value={e.triggers ?? []} onChange={(triggers) => set({ triggers })} />}</Field>
-        <Field label="있었던 일 (사실만)"><textarea aria-label="있었던 일" value={e.fact ?? ''} onChange={(x) => set({ fact: x.target.value })} /></Field>
-        <Field label="내가 한 해석"><textarea aria-label="내가 한 해석" value={e.interp ?? ''} onChange={(x) => set({ interp: x.target.value })} /></Field>
-        <Field label="그 해석은 확실한 사실일까?"><textarea aria-label="해석 점검" value={e.truth ?? ''} onChange={(x) => set({ truth: x.target.value })} /></Field>
+        {f.feel && <Field label="감정 (필수)"><div className="faces">{(f.feel === 'good' ? FEEL_GOOD : FEEL_BAD).map((x) => <button key={x} type="button" aria-pressed={e.emotion === x} onClick={() => set({ emotion: x })}><Face name={x} />{x.replace(/·/g, '·\u200b')}</button>)}</div></Field>}
+        {f.feel === 'good' && <Field label={`무엇이 ${e.emotion ? `‘${e.emotion}’을(를)` : '그렇게'} 느끼게 했나요?`}><Area label="느낀 이유" value={e.fact ?? ''} onChange={(fact) => set({ fact })} /></Field>}
+        {f.feel === 'bad' && <>
+          <Field label="감정 트리거"><Seg label="원인" value={e.trigger ?? ''} options={Object.keys(TRIGGERS).map((x) => [x, x])} onChange={(trigger) => set({ trigger, triggers: [] })} />{e.trigger && <div className="sub"><Chips options={TRIGGERS[e.trigger]} value={e.triggers ?? []} onChange={(triggers) => set({ triggers })} /></div>}</Field>
+          <Field label="사실"><Area label="있었던 일" hint="있었던 일만 적기" value={e.fact ?? ''} onChange={(fact) => set({ fact })} /></Field>
+          <Field label="내 해석"><Area label="내가 한 해석" value={e.interp ?? ''} onChange={(interp) => set({ interp })} /></Field>
+          <Field label="그 해석은 확실한 사실일까?"><Area label="해석 점검" value={e.truth ?? ''} onChange={(truth) => set({ truth })} /></Field>
+        </>}
+
+        {f.rating && <Field label={RATING_NAME[f.rating] + must(f.rating === 'sleep')}><Stars value={e.rating} onChange={(rating) => set({ rating, reasons: [] })} />{f.rating === 'sleep' && <p className="hint">수면 점수가 있다면 20점마다 별 하나로 보세요.</p>}</Field>}
+        {why && <Field label={why.label + must(f.rating !== 'content' && e.rating !== 4)}><Chips options={why.options} value={e.reasons ?? []} onChange={(reasons) => set({ reasons })} /></Field>}
+        {f.name && t.id === 'read' && <Field label="도서명">
+          {done.length > 0 && <div className="chips books">{done.map((d) => <button key={d.id} type="button" className="chip" aria-label={`${d.title} 빼기`} onClick={() => tick(d, false)}>{d.title}<X size={14} aria-hidden /></button>)}</div>}
+          <input aria-label={f.name.label} value={e.name ?? ''} placeholder="목록에 없는 책 제목" onChange={(x) => set({ name: x.target.value })} /></Field>}
+
+        {t.mantras.map((q) => <Field key={q} label={q}><Area label={q} hint="답하기" value={e.answers?.find((a) => a.q === q)?.a ?? ''} onChange={(a) => answer(q, a)} /></Field>)}
+        {past.length > 0 && t.mantras.length > 0 && <Field label="최근 답변">{past.map((p) => <div className="past" key={p.id}><small>{p.date}</small>{p.answers!.map((a) => <p key={a.q}><small>{a.q}</small><br />{a.a}</p>)}</div>)}</Field>}
+
+        <Memo label={f.memo?.label ?? '메모'} hint={f.memo?.hint ?? '느낀 점을 간단히 적어 보세요'} value={e.memo ?? ''} onChange={(memo) => set({ memo })} />
       </>}
-
-      {f.rating && <Field label={RATING_NAME[f.rating] + (f.rating === 'sleep' ? ' (필수)' : '')}><Stars value={e.rating} onChange={(rating) => set({ rating, reasons: [] })} />{f.rating === 'sleep' && <p className="hint">수면 점수가 있다면 20점마다 별 하나로 보세요.</p>}</Field>}
-      {why && <Field label={why.label + (f.rating !== 'content' && e.rating !== 4 ? ' (필수)' : '')}><Chips options={why.options} value={e.reasons ?? []} onChange={(reasons) => set({ reasons })} /></Field>}
-
-      {t.mantras.map((q) => <Field key={q} label={q}><textarea aria-label={q} value={e.answers?.find((a) => a.q === q)?.a ?? ''} onChange={(x) => { const a = x.target.value; const cur = e.answers ?? []; set({ answers: cur.some((y) => y.q === q) ? cur.map((y) => (y.q === q ? { q, a } : y)) : [...cur, { q, a }] }) }} /></Field>)}
-      {past.length > 0 && t.mantras.length > 0 && <details><summary>최근 답변</summary>{past.map((p) => <div className="past" key={p.id}><small>{p.date}</small>{p.answers!.map((a) => <p key={a.q}><b>{a.q}</b> {a.a}</p>)}</div>)}</details>}
-
-      <Field label={f.memo?.label ?? '메모'}>
-        <textarea aria-label="메모" value={e.memo ?? ''} placeholder={f.memo?.hint ?? '느낀 점을 간단히 적어 보세요'} onChange={(x) => set({ memo: x.target.value })} />
-        <div className="chips">{cfg.emojis.map((m, i) => <button key={i} type="button" className="chip" aria-label={`${m} 넣기`} onClick={() => set({ memo: (e.memo ?? '') + m })}>{m}</button>)}</div>
-      </Field>
       {err && <p className="error" role="alert">{err}</p>}
     </Sheet>
   )
