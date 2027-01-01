@@ -1,9 +1,12 @@
-// 실제 화면 조작 확인. 사용법: npm run build && node test/ui.mjs
+// 실제 화면 조작 확인. 로그인 없이 쓰는 상태로 빌드해 확인한다. 사용법: node test/ui.mjs
 import assert from 'node:assert/strict'
-import { preview } from 'vite'
+import { build, preview } from 'vite'
 import { devices, webkit } from 'playwright'
 
-const server = await preview({ preview: { port: 4188, strictPort: true }, logLevel: 'error' })
+process.env.VITE_SUPABASE_URL = ''; process.env.VITE_SUPABASE_KEY = ''
+const outDir = '/tmp/time-planner-local'
+await build({ logLevel: 'error', build: { outDir, emptyOutDir: true } })
+const server = await preview({ build: { outDir }, preview: { port: 4188, strictPort: true }, logLevel: 'error' })
 const url = process.env.APP_URL ?? 'http://localhost:4188/'
 const browser = await webkit.launch()
 const errors = []

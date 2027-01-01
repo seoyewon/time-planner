@@ -18,6 +18,6 @@
 npm install
 npm run dev              # 개발 서버
 npm test                 # 계산, 동기화, 접근 권한
-npm run build && node test/ui.mjs && node test/ui-more.mjs   # 화면 조작 (npx playwright install webkit 필요)
+node test/ui.mjs && node test/ui-more.mjs   # 화면 조작 (npx playwright install webkit 필요)
 npm run deploy           # gh-pages 브랜치로 배포
 ```

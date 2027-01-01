@@ -77,7 +77,7 @@ export function App() {
   }, [])
   useEffect(() => { document.documentElement.classList.toggle('plain', cfg.font === 'plain') }, [cfg.font])
 
-  if (configured && !cloud.owner) return <main className="gate"><h1><Doodle name="logo" size={48} weight={1.5} />시간장부</h1><p>내 시간의 가치를 기록하세요.</p><Login /></main>
+  if (configured && !cloud.owner) return <main className="gate"><h1><Doodle name="logo" size={48} weight={1.5} />시간장부</h1><p>내 시간의 가치를 기록하세요.</p>{store.dirty().length > 0 && <p className="hint">이 기기에 쓴 기록 {store.dirty().length}건은 로그인하면 함께 올라갑니다.</p>}<Login /></main>
   const first = page === '' || page === 'account'
   return (
     <>

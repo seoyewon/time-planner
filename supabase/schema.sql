@@ -40,5 +40,5 @@ drop policy if exists records_update on public.records;
 create policy records_update on public.records for update to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
-revoke all on public.records from anon;
+revoke all on public.records from anon, authenticated;
 grant select, insert, update on public.records to authenticated;
