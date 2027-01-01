@@ -12,6 +12,15 @@
 2. Authentication에서 사용자를 직접 추가하고(Auto Confirm), 새 가입은 막는다.
 3. Project URL과 publishable 키(`sb_publishable_…`)를 `src/config.ts`에 넣고 다시 배포한다. secret 키는 넣지 않는다.
 
+## 맥 자동 백업
+
+`node scripts/backup-install.mjs`로 설치하고, 뜨는 창에서 한 번 로그인한다. 매일 오전 10시와 맥에 로그인할 때 확인해서 그달 백업이 없으면 `~/시간장부 백업`에 저장한다. 맥이 꺼져 있었으면 다음에 켰을 때 한다.
+
+- 되살리기: 앱의 나의 계정 > 백업 > 가져오기에서 파일을 고른다.
+- 이번 달 것을 다시 받기: 이번 달 파일을 다른 곳으로 옮긴 뒤 `launchctl kickstart gui/$(id -u)/io.github.seoyewon.time-planner.backup`
+- 끄기: `node scripts/backup-install.mjs --remove` (저장한 파일은 남는다)
+- 비밀번호는 저장하지 않는다. 갱신 토큰만 키체인에 둔다.
+
 ## 명령
 
 ```sh
