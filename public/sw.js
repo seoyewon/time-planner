@@ -17,7 +17,7 @@ self.addEventListener('fetch', (e) => {
     const c = await caches.open(CACHE)
     const page = e.request.mode === 'navigate'
     const hit = await c.match(page ? './' : e.request)
-    if (!page && hit && url.pathname.includes('/assets/')) return hit
+    if (!page && hit && /\/(assets|fonts)\//.test(url.pathname)) return hit
     try {
       const res = await fetch(e.request)
       if (res.ok) c.put(page ? './' : e.request, res.clone())

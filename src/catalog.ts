@@ -8,7 +8,12 @@ export const CATS: Record<Cls, Cat[]> = {
   prod: ['wage', 'happy', 'health'], unprod: ['pleasure', 'harm', 'drop'], none: ['none'],
 }
 export const CLS_NAME: Record<Cls, string> = { prod: '생산적', unprod: '비생산적', none: '그 외' }
-export const DEFAULT_SETTINGS: Settings = { wage: 0, income: 0, hours: 160, emojis: ['✔️', '🎵', '💧', '⭐'] }
+export const DEFAULT_SETTINGS: Settings = { wage: 0, income: 0, hours: 160, emojis: ['✔️', '🎵', '💧', '⭐', '👍'], font: 'hand', first: 'dash' }
+/** 기록 분류 색. 이름이나 수치를 늘 함께 적는다 */
+export const TONE = { prod: '#dd6f6c', unprod: '#5f8fe0', work: '#c9922e', sleep: '#4fa070', none: '#dededc' }
+export const SOFT: Record<Cls, string> = { prod: '#f3cfcb', unprod: '#c8d8f4', none: '#e3e3e1' }
+/** 일정 형광펜 */
+export const MARKS: [string, string][] = [['', '없음'], ['#e0c3c0', '분홍'], ['#e0dca6', '노랑'], ['#b9c7d9', '파랑'], ['#b9cfbf', '초록'], ['#cbc4d6', '보라'], ['#dedede', '회색']]
 export const COLORS = ['#c4e3ef', '#d3e8c8', '#f2f7d5', '#a9bede', '#cbc0e2', '#f9e29c', '#f5c9c0', '#dddddd']
 
 const everyday: Kpi = { type: 'daily', target: 0, unit: '', days: [0, 1, 2, 3, 4, 5, 6], from: '', to: '' }
@@ -48,11 +53,11 @@ export const BUILTIN: Task[] = [
   t('feel-good', '감정 기록 (긍정)', '😊', 'prod', 'happy', { form: 'feelGood' }),
   t('chores', '잡무 처리하기', '📦', 'prod', 'happy', { form: 'time', list: 'todo', listLabel: '할 일', kpi: list }),
   t('read', '독서하기', '📖', 'prod', 'happy', { form: 'read', list: 'todo', listLabel: '읽을 책', kpi: list }),
-  t('r-morning', '모닝 루틴', '☀️', 'prod', 'happy', { form: 'time', list: 'daily', listLabel: '아침에 할 일', kpi: everyday }),
+  t('r-morning', '모닝 루틴', '☕', 'prod', 'happy', { form: 'time', list: 'daily', listLabel: '아침에 할 일', kpi: everyday }),
   t('r-move', '이동 루틴', '🚌', 'prod', 'happy', { form: 'time', list: 'daily', listLabel: '이동하며 할 일', kpi: everyday }),
   t('r-tidy', '정리 루틴', '🧹', 'prod', 'happy', { form: 'time', list: 'daily', listLabel: '정리할 공간', kpi: everyday }),
   t('r-before', '외출 준비 루틴', '🎒', 'prod', 'happy', { form: 'time', list: 'daily', listLabel: '외출 전 할 일', kpi: everyday }),
-  t('r-after', '외출 후 루틴', '🏠', 'prod', 'happy', { form: 'time', list: 'daily', listLabel: '외출 후 할 일', kpi: everyday }),
+  t('r-after', '외출 후 루틴', '👕', 'prod', 'happy', { form: 'time', list: 'daily', listLabel: '외출 후 할 일', kpi: everyday }),
   t('r-night', '취침 루틴', '🛏️', 'prod', 'happy', { form: 'time', list: 'daily', listLabel: '자기 전 할 일', kpi: everyday }),
 
   t('game', '게임', '🎮', 'unprod', 'pleasure', { form: 'time' }),

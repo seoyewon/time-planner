@@ -1,7 +1,7 @@
 import { BUILTIN, DEFAULT_SETTINGS, FORMS, REASONS, type FormDef } from './catalog'
 import type { Store } from './store'
 import { addDays, days, today, weekday } from './time'
-import type { Check, Cls, Entry, Item, Log, Settings, Task, Todo } from './types'
+import type { Check, Cls, Entry, Event, Item, Log, Metric, Settings, Task, Todo } from './types'
 
 export const settings = (s: Store): Settings => ({ ...DEFAULT_SETTINGS, ...s.get<Settings>('settings') })
 
@@ -117,11 +117,37 @@ export function dayDone(s: Store, t: Task, date: string) {
   if (t.kpi?.target) return amountOn(s, t, date) >= t.kpi.target
   if ((index(s).byTask.get(t.id) ?? []).some((e) => e.date === date)) return true
   if (amountOn(s, t, date) > 0) return true
+  if (t.list === 'todo' && todosOf(s, t.id).some((x) => x.done === date)) return true
   const items = itemsOf(s, t.id)
   const done = new Set(checksOn(s, t.id, date).map((c) => c.itemId))
   return items.length > 0 && items.every((i) => done.has(i.id))
 }
 const scheduled = (t: Task, d: string) => inRange(t, d) && (t.kpi?.days ?? []).includes(weekday(d))
+/** 그날의 '오늘의 행동': 진행중인 목표 행동. 매일 하는 것을 앞에, 목록형을 뒤에 둔다 */
+export function actionsOn(s: Store, date: string) {
+  return tasks(s).filter((t) => t.kpi && !t.state && inRange(t, date) && (t.kpi.type === 'daily' ? t.kpi.days.includes(weekday(date)) : t.id !== 'checkup' || todosOf(s, t.id).some((x) => !x.done || x.done === date)))
+    .sort((a, b) => Number(a.kpi!.type !== 'daily') - Number(b.kpi!.type !== 'daily'))
+}
+/** 그날에 걸리는 할 일·일정 */
+export function happens(e: Event, d: string) {
+  if (d < e.from) return false
+  if (!e.repeat) return d <= (e.to || e.from)
+  if (e.to && d > e.to) return false
+  return e.repeat === 'day' || (e.repeat === 'week' ? weekday(d) === weekday(e.from) : e.repeat === 'month' ? d.slice(8) === e.from.slice(8) : d.slice(5) === e.from.slice(5))
+}
+export const METRICS: Metric[] = [{ id: 'metric:weight', name: '몸무게 목표', unit: 'kg', target: 0, order: 0 }, { id: 'metric:sleep', name: '수면 시간', unit: '시간', target: 7, order: 1 }]
+export function metrics(s: Store) {
+  const mine = s.list<Metric>('metric')
+  return [...METRICS.filter((m) => !s.recs.has(m.id)), ...mine].filter((m) => !m.hidden).sort((a, b) => a.order - b.order)
+}
+/** 지금 값. 수면 시간은 최근 7일 기록의 하루 평균이다 */
+export function metricNow(s: Store, m: Metric): number | null {
+  if (m.id === 'metric:sleep') {
+    const es = (index(s).byTask.get('sleep') ?? []).filter((e) => e.date > addDays(today(), -7)), n = new Set(es.map((e) => e.date)).size
+    return n ? Math.round(es.reduce((a, e) => a + e.end - e.start, 0) / n / 6) / 10 : null
+  }
+  return [...(index(s).logs.get(m.id) ?? [])].sort((a, b) => b.date.localeCompare(a.date))[0]?.value ?? null
+}
 export function streak(s: Store, t: Task, now = today()) {
   let n = 0
   for (let d = now, i = 0; i < 3660; i++, d = addDays(d, -1)) {

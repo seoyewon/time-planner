@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, CircleChevronLeft, Plus, Star, X } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, CircleChevronLeft, Plus, Star, X } from 'lucide-react'
 import type { Cloud } from './cloud'
 import type { Store } from './store'
-import { addDays, hm, parseHm, range, shift, toDate, today, WEEK, weekday, type Period } from './time'
+import { addDays, fullDate, hm, parseHm, range, shift, toDate, today, type Period } from './time'
 
 export const Ctx = createContext<{ store: Store; cloud: Cloud }>(null!)
 export function useStore() {
@@ -11,13 +11,22 @@ export function useStore() {
   return c
 }
 
-export function Sheet({ title, onClose, children, footer, touched }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; touched?: boolean }) {
+const WIDE = matchMedia('(min-width: 1000px)')
+/** 맥처럼 넓은 화면인지. 넓으면 여러 칸을 나란히 놓는다 */
+export const useWide = () => useSyncExternalStore((f) => { WIDE.addEventListener('change', f); return () => WIDE.removeEventListener('change', f) }, () => WIDE.matches)
+/** 이 기기에만 남기는 화면 설정 */
+export function useLocal<T>(key: string, init: T): [T, (v: T) => void] {
+  const [v, set] = useState<T>(() => { try { return JSON.parse(localStorage.getItem(key)!) ?? init } catch { return init } })
+  return [v, (n) => { set(n); try { localStorage.setItem(key, JSON.stringify(n)) } catch { /* 저장 못 해도 화면은 바뀐다 */ } }]
+}
+
+export function Sheet({ title, en, onClose, children, footer, touched }: { title: string; en?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; touched?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close() }, [])
   const close = () => { if (!touched || confirm('입력한 내용을 저장하지 않고 닫을까요?')) onClose() }
   return (
     <dialog ref={ref} className="sheet" aria-label={title} onCancel={(e) => { e.preventDefault(); close() }}>
-      <header><h2 tabIndex={-1} autoFocus>{title}</h2><button className="icon" aria-label="닫기" onClick={close}><X size={22} aria-hidden /></button></header>
+      <header>{en && <small>{en}</small>}<h2 tabIndex={-1} autoFocus>{title}</h2><button className="icon" aria-label="닫기" onClick={close}><X size={22} aria-hidden /></button></header>
       <div className="body">{children}</div>
       {footer && <footer>{footer}</footer>}
     </dialog>
@@ -51,7 +60,13 @@ export const StarRow = ({ n }: { n: number }) => <span className="rate" role="im
 /** 한 줄로 시작해 내용만큼 늘어나는 입력칸 */
 export function Area({ label, value, hint, onChange, rows = 1 }: { label: string; value: string; hint?: string; onChange: (v: string) => void; rows?: number }) {
   const ref = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => { const t = ref.current!; t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px` }, [value])
+  useEffect(() => {
+    const fit = () => { const t = ref.current; if (t) { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px` } }
+    fit()
+    // 창이 열리기 전에는 높이가 0으로 잡히므로 한 번 더 맞춘다
+    const id = requestAnimationFrame(fit)
+    return () => cancelAnimationFrame(id)
+  }, [value])
   return <textarea ref={ref} rows={rows} aria-label={label} placeholder={hint} value={value} onChange={(e) => onChange(e.target.value)} />
 }
 
@@ -72,36 +87,46 @@ export function TimeField({ label, value, onChange, onFocus }: { label: string; 
     onBlur={(e) => commit(e.target.value)} />
 }
 
-function Pick({ date, onChange }: { date: string; onChange: (d: string) => void }) {
-  return <input type="date" aria-label="날짜 선택" value={date} onChange={(e) => e.target.value && onChange(e.target.value)} onClick={(e) => { try { e.currentTarget.showPicker() } catch { /* 지원하지 않는 브라우저 */ } }} />
+/** 글자를 누르면 달력이 열리는 날짜 */
+export function DatePick({ date, onChange, children, label = '날짜 선택', className = '' }: { date: string; onChange: (d: string) => void; children: ReactNode; label?: string; className?: string }) {
+  return <label className={`datepick ${className}`}>{children}<input type="date" aria-label={label} value={date} onChange={(e) => e.target.value && onChange(e.target.value)} onClick={(e) => { try { e.currentTarget.showPicker() } catch { /* 지원하지 않는 브라우저 */ } }} /></label>
 }
-/** 화면 맨 위: 왼쪽에 큰 날짜, 오른쪽에 ‹ 오늘 › */
-export function DateHead({ period, date, onChange }: { period: Period; date: string; onChange: (d: string) => void }) {
-  const d = toDate(date), [a, b] = range(period, date).map(toDate), md = (x: Date) => `${x.getMonth() + 1}.${x.getDate()}`
-  const now = range(period, today())[0] === range(period, date)[0]
-  return (
-    <header className="head">
-      <label className="datepick"><strong>{period === 'day' ? md(d) : period === 'week' ? `${md(a)} – ${md(b)}` : period === 'month' ? `${d.getFullYear()}.${d.getMonth() + 1}` : d.getFullYear()}</strong>{period === 'day' && <small>({WEEK[weekday(date)]})</small>}<Pick date={date} onChange={onChange} /></label>
-      <div className="step"><button aria-label="이전" onClick={() => onChange(shift(period, date, -1))}><ChevronLeft size={18} aria-hidden /></button><button disabled={now} onClick={() => onChange(today())}>오늘</button><button aria-label="다음" onClick={() => onChange(shift(period, date, 1))}><ChevronRight size={18} aria-hidden /></button></div>
-    </header>
-  )
-}
+/** 비울 수 있는 날짜 상자 */
+export const DateInput = ({ value, label, onChange }: { value: string; label: string; onChange: (d: string) => void }) => (
+  <div className="dateinput"><DatePick date={value} label={label} onChange={onChange}>{value ? fullDate(value, false) : <span className="ph">날짜 선택</span>}</DatePick>{value && <button type="button" className="clear" aria-label={`${label} 지우기`} onClick={() => onChange('')}><X size={12} aria-hidden /></button>}</div>
+)
 /** 조회 창: 둥근 ‹ ›와 날짜 상자 */
 export function DateBox({ period, date, onChange }: { period: Period; date: string; onChange: (d: string) => void }) {
-  const f = (s: string) => { const d = toDate(s); return `${d.getFullYear()}. ${String(d.getMonth() + 1).padStart(2, '0')}. ${String(d.getDate()).padStart(2, '0')}(${WEEK[weekday(s)]})` }
   const [a] = range(period, date), d = toDate(date)
+  const old = `${Number(today().slice(0, 4)) - 1}${today().slice(4)}`
   return (
     <div className="datebox">
-      <div><button type="button" className="round" aria-label="이전 기간" onClick={() => onChange(shift(period, date, -1))}><ChevronLeft size={18} aria-hidden /></button>
-        <label className="datepick">{period === 'day' ? f(date) : period === 'week' ? `${f(a)} – ${f(addDays(a, 6)).slice(6)}` : period === 'month' ? `${d.getFullYear()}. ${d.getMonth() + 1}월` : `${d.getFullYear()}년`}<Pick date={date} onChange={onChange} /></label>
-        <button type="button" className="round" aria-label="다음 기간" onClick={() => onChange(shift(period, date, 1))}><ChevronRight size={18} aria-hidden /></button></div>
-      <button type="button" className="chip soft" aria-pressed={date === today()} onClick={() => onChange(today())}>오늘</button>
+      <div><button type="button" className="round" aria-label="이전 기간" onClick={() => onChange(shift(period, date, -1))}><ChevronLeft size={22} strokeWidth={1.8} aria-hidden /></button>
+        <DatePick date={date} onChange={onChange}>{period === 'day' ? fullDate(date) : period === 'week' ? `${fullDate(a)} – ${fullDate(addDays(a, 6)).slice(6)}` : period === 'month' ? `${d.getFullYear()}. ${String(d.getMonth() + 1).padStart(2, '0')}` : `${d.getFullYear()}년`}</DatePick>
+        <button type="button" className="round" aria-label="다음 기간" onClick={() => onChange(shift(period, date, 1))}><ChevronRight size={22} strokeWidth={1.8} aria-hidden /></button></div>
+      <button type="button" className="chip soft" aria-pressed={date === today()} onClick={() => onChange(today())}>오늘</button>{' '}
+      <button type="button" className="chip soft" aria-pressed={date === old} onClick={() => onChange(old)}>작년의 오늘</button>
     </div>
   )
 }
+/** 둥근 검색칸 */
+export const SearchBox = ({ label, hint, value, onChange, onEnter }: { label: string; hint: string; value: string; onChange: (s: string) => void; onEnter?: () => void }) => (
+  <input type="search" className="roundin" aria-label={label} placeholder={hint} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) onEnter?.() }} />
+)
+/** 회색 트랙 위에서 고른 칸만 흰 카드로 뜨는 전환 단추 */
+export function Tabs<T extends string>({ value, options, onChange, label, className = '' }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string; className?: string }) {
+  return <div className={`tabs ${className}`} role="group" aria-label={label}>{options.map(([v, n]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{n}</button>)}</div>
+}
 
-/** 화면 아래 막대. 맨 왼쪽은 늘 홈으로 돌아가는 버튼이다. */
-export const Bar = ({ children }: { children?: ReactNode }) => <nav className="bar" aria-label="메뉴"><div><button aria-label="홈으로" onClick={() => { location.hash = '' }}><CircleChevronLeft size={27} strokeWidth={1.6} aria-hidden /></button>{children}</div></nav>
+export const goHome = () => { location.hash = '' }
+/** 대시보드 패널 오른쪽 위의 작은 전체 화면 화살표 */
+export const Expand = ({ to, name }: { to: string; name: string }) => <a className="expand" href={`#${to}`} aria-label={`${name} 전체 화면`}><ArrowUpRight size={13} strokeWidth={1.7} aria-hidden /></a>
+/** 전체 화면의 머리: 네모 뒤로 단추, 작은 영문, 제목 */
+export const PageHead = ({ en, title, children }: { en: string; title: string; children?: ReactNode }) => (
+  <header className="pagehead"><button className="back" aria-label="홈으로" onClick={goHome}><ChevronLeft size={20} strokeWidth={1.8} aria-hidden /></button><div><small>{en}</small><h1>{title}</h1></div>{children}</header>
+)
+/** 전체 화면 아래 막대의 맨 왼쪽 단추 */
+export const HomeKey = () => <button aria-label="홈으로" onClick={goHome}><CircleChevronLeft size={27} strokeWidth={1.5} aria-hidden /></button>
 
 /** 점선 버튼을 누르면 입력칸이 열리고, 이어서 여러 개를 넣을 수 있다 */
 export function AddRow({ label, onAdd }: { label: string; onAdd: (s: string) => void }) {
@@ -140,4 +165,23 @@ export function download(name: string, text: string, type: string) {
   a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+}
+
+export interface Slice { name: string; v: number; color: string }
+/** 고리 그림. 넉넉한 조각에는 이름과 비율을 바로 적는다 */
+export function Donut({ size, width, slices, label, names, children }: { size: number; width: number; slices: Slice[]; label: string; names?: boolean; children?: ReactNode }) {
+  const all = slices.reduce((a, s) => a + s.v, 0), r = (size - width) / 2, c = size / 2, len = 2 * Math.PI * r
+  let at = 0
+  const arcs = slices.filter((s) => s.v > 0).map((s) => { const f = s.v / all, a = { ...s, f, from: at }; at += f; return a })
+  const gap = arcs.length > 1 ? 2 : 0
+  return (
+    <div className="donut" role="img" aria-label={label} style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+        <circle cx={c} cy={c} r={r} fill="none" stroke="#e4e4e4" strokeWidth={width} />
+        {arcs.map((a) => <circle key={a.name} cx={c} cy={c} r={r} fill="none" stroke={a.color} strokeWidth={width} strokeDasharray={`${Math.max(1, a.f * len - gap)} ${len}`} strokeDashoffset={-a.from * len} transform={`rotate(-90 ${c} ${c})`}><title>{`${a.name} ${Math.round(a.f * 100)}%`}</title></circle>)}
+        {names && arcs.filter((a) => a.f >= .07).map((a) => { const t = (a.from + a.f / 2) * 2 * Math.PI, x = c + r * Math.sin(t), y = c - r * Math.cos(t); return <text key={a.name} x={x} y={y} textAnchor="middle">{[...a.name.split(' '), `${Math.round(a.f * 100)}%`].map((l, i, ls) => <tspan key={i} x={x} dy={i ? '1em' : `${.9 - ls.length / 2}em`}>{l}</tspan>)}</text> })}
+      </svg>
+      <div>{children}</div>
+    </div>
+  )
 }

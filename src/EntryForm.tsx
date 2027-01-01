@@ -1,40 +1,68 @@
 import { ChevronDown, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { CLS_NAME, FEEL_BAD, FEEL_GOOD, RATING_NAME, TRIGGERS } from './catalog'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { FEEL_BAD, FEEL_GOOD, RATING_NAME, TRIGGERS } from './catalog'
 import { Face, TaskIcon } from './icons'
-import { average, checkId, checksOn, clsOf, entriesOn, formOf, index, isMinutes, itemsOf, moneyOf, multOf, overlaps, reasonsFor, settings, signed, split, taskOf, tasks, todosOf } from './logic'
+import { actionsOn, average, checkId, checksOn, clsOf, dayDone, entriesOn, formOf, index, isMinutes, itemsOf, moneyOf, multOf, overlaps, reasonsFor, settings, signed, split, taskOf, tasks, todosOf } from './logic'
 import { uid } from './store'
-import { addDays, dur, hm, nowMin, today } from './time'
-import type { Cls, Entry, Task, Todo } from './types'
-import { Area, Chips, Field, ListField, NumberInput, Seg, Sheet, Stars, TimeField, useStore } from './ui'
+import { addDays, dur, fullDate, hm, nowMin, today } from './time'
+import type { Entry, Plan, Task, Todo } from './types'
+import { Area, Chips, DatePick, Field, ListField, NumberInput, Seg, Sheet, Stars, TimeField, useStore } from './ui'
 
-/** 선택 상자를 누르면 바로 아래로 과제 목록이 펼쳐진다 */
+type Group = 'all' | 'wage' | 'happy' | 'health' | 'bad' | 'etc'
+const GROUPS: [Group, string][] = [['all', '전체'], ['wage', '시급 상승'], ['happy', '행복'], ['health', '건강'], ['bad', '비생산'], ['etc', '그외']]
+const groupOf = (t: Task): Group => (t.cls === 'unprod' ? 'bad' : t.cls === 'none' ? 'etc' : (t.cat as Group))
+export const Badges = ({ t }: { t: Task }) => <>{(t.kpi || t.builtin) && <em className="badge">{t.kpi ? 'KPI' : '기본'}</em>}</>
+
+/** 선택 상자를 누르면 바로 아래에 과제 목록이 뜬다 */
 export function TaskSelect({ t, label, onPick }: { t: Task; label: string; onPick: (t: Task) => void }) {
   const { store } = useStore()
-  const [open, setOpen] = useState(!t.id)
+  const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
-  const [cls, setCls] = useState<Cls | 'all'>('all')
-  const all = tasks(store)
-  const recent = useMemo(() => {
-    const from = addDays(today(), -14), n = new Map<string, number>()
-    for (const e of store.list<Entry>('entry')) if (e.date >= from) n.set(e.taskId, (n.get(e.taskId) ?? 0) + 1)
-    return [...n].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => id)
-  }, [store.version])
-  const shown = all.filter((x) => (cls === 'all' || x.cls === cls) && x.name.toLowerCase().includes(q.trim().toLowerCase()))
-  const quick = q || cls !== 'all' ? [] : [...all.filter((x) => x.fav), ...recent.map((id) => taskOf(store, id)).filter((x) => x.id && !x.hidden && !x.fav)]
-  const row = (x: Task) => <button key={x.id} type="button" className="taskrow" aria-pressed={x.id === t.id} onClick={() => { onPick(x); setOpen(false); setQ('') }}><TaskIcon icon={x.icon} />{x.name}<small>{CLS_NAME[x.cls]}</small></button>
+  const [group, setGroup] = useState<Group>('all')
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    box.current!.scrollIntoView({ block: 'nearest' })
+    const out = (e: PointerEvent) => { if (!box.current?.parentElement!.contains(e.target as Node)) setOpen(false) }
+    addEventListener('pointerdown', out)
+    return () => removeEventListener('pointerdown', out)
+  }, [open])
+  const shown = tasks(store).filter((x) => (group === 'all' || groupOf(x) === group) && x.name.toLowerCase().includes(q.trim().toLowerCase())).sort((x, y) => Number(!!y.fav) - Number(!!x.fav))
+  const row = (x: Task) => <button key={x.id} type="button" className="taskrow" aria-pressed={x.id === t.id} onClick={() => { onPick(x); setOpen(false); setQ('') }}><TaskIcon icon={x.icon} size={32} />{x.name}{x.fav && <i className="star" aria-label="즐겨찾기">★</i>}<small><Badges t={x} /></small></button>
   return (
     <Field label={label}>
-      <button type="button" className="select" aria-expanded={open} onClick={() => setOpen(!open)}>{t.id ? <><TaskIcon icon={t.icon} />{t.name}</> : <span className="ph">과제를 골라 주세요</span>}<ChevronDown size={18} aria-hidden /></button>
-      {open && <div className="picker">
-        <input type="search" aria-label="과제 검색" placeholder="과제 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Seg label="분류" value={cls} options={[['all', '전체'], ['prod', '생산적'], ['unprod', '비생산적'], ['none', '그 외']]} onChange={setCls} />
-        <div className="options">
-          {quick.length > 0 && <><h3>자주 쓰는 과제</h3>{quick.map(row)}<h3>전체</h3></>}
-          {shown.map(row)}
-          {!shown.length && <p className="empty">찾는 과제가 없습니다. 시간기록 화면의 톱니바퀴에서 추가할 수 있습니다.</p>}
-        </div>
-      </div>}
+      <div className="selectbox">
+        <button type="button" className="select" aria-expanded={open} onClick={() => setOpen(!open)}>{t.id ? <><TaskIcon icon={t.icon} size={28} />{t.name}</> : <span className="ph">과제 선택하기</span>}<ChevronDown size={18} aria-hidden /></button>
+        {open && <div className="picker" ref={box}>
+          <input type="search" aria-label="과제 검색" placeholder="과제 검색…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="even"><Seg label="분류" value={group} options={GROUPS} onChange={setGroup} /></div>
+          <div className="options">
+            {GROUPS.slice(1).map(([g, n]) => { const xs = shown.filter((x) => groupOf(x) === g); return xs.length > 0 && <div key={g}><h3>{n}</h3>{xs.map(row)}</div> })}
+            {!shown.length && <p className="empty">찾는 과제가 없습니다. 톱니바퀴(과제 설정)에서 추가할 수 있습니다.</p>}
+          </div>
+        </div>}
+      </div>
+    </Field>
+  )
+}
+
+/** 오늘 계획한 일과 행동을 카드로 늘어놓아 한 번에 고른다 */
+function Quick({ date, onPlan, onTask }: { date: string; onPlan: (p: Plan) => void; onTask: (t: Task) => void }) {
+  const { store } = useStore()
+  const plans = store.list<Plan>('plan').filter((p) => p.date === date).sort((a, b) => a.start - b.start)
+  const more = useMemo(() => {
+    const from = addDays(today(), -14), n = new Map<string, number>()
+    for (const e of store.list<Entry>('entry')) if (e.date >= from) n.set(e.taskId, (n.get(e.taskId) ?? 0) + 1)
+    const often = [...n].sort((a, b) => b[1] - a[1]).slice(0, 7).map(([id]) => taskOf(store, id)).filter((x) => x.id && !x.hidden)
+    const planned = new Set(plans.map((p) => p.taskId))
+    return [...new Map([...tasks(store).filter((x) => x.fav), ...actionsOn(store, date).filter((x) => !dayDone(store, x, date)), ...often].map((x) => [x.id, x])).values()].filter((x) => !planned.has(x.id))
+  }, [store.version, date])
+  return (
+    <Field label={date === today() ? '오늘 계획 (퀵)' : '이 날 계획 (퀵)'}>
+      <div className="quickcards">
+        {plans.map((p) => { const t = taskOf(store, p.taskId); return <button key={p.id} type="button" className="planned" aria-label={`계획 ${hm(p.start)} ${t.name}`} onClick={() => onPlan(p)}><TaskIcon icon={t.icon} size={36} /><span>{t.name}</span><small>{hm(p.start)}</small></button> })}
+        {more.slice(0, Math.max(0, 14 - plans.length)).map((t) => <button key={t.id} type="button" aria-label={`빠른 선택 ${t.name}`} onClick={() => onTask(t)}><TaskIcon icon={t.icon} size={36} /><span>{t.name}</span></button>)}
+      </div>
     </Field>
   )
 }
@@ -48,8 +76,8 @@ export function When({ date, start, end, others, hint, onDate, onTime }: {
   return (
     <div className="field">
       <div className="when">
-        <input type="date" aria-label="날짜" value={date} onChange={(x) => x.target.value && onDate(x.target.value)} />
-        <div><TimeField label="시작 시각" value={start} onFocus={() => setFocus('start')} onChange={(v) => onTime(v, end)} /><span>–</span><TimeField label="종료 시각" value={end} onFocus={() => setFocus('end')} onChange={(v) => onTime(start, v)} /></div>
+        <DatePick date={date} label="날짜" onChange={onDate}>{fullDate(date, false)}</DatePick>
+        <div><TimeField label="시작 시각" value={start} onFocus={() => setFocus('start')} onChange={(v) => onTime(v, end)} /><span>—</span><TimeField label="종료 시각" value={end} onFocus={() => setFocus('end')} onChange={(v) => onTime(start, v)} /></div>
         {hint && <p className="hint">{hint}</p>}
       </div>
       <QuickTime date={date} start={start} end={end} focus={focus} others={others} set={onTime} />
@@ -161,6 +189,7 @@ export function EntryForm({ draft, onClose }: { draft: Draft; onClose: () => voi
   return (
     <Sheet title={e.id ? '과제 기록 수정' : '과제 기록'} onClose={onClose} touched={touched}
       footer={<>{e.id && <button className="link" onClick={remove}>삭제</button>}{minutes > 0 && clsOf(t, minutes) !== 'none' && wage > 0 && <span className={`gain ${gain > 0 ? 'plus' : 'minus'}`}>{signed(gain)}{mult !== 1 && <small> (×{mult})</small>}</span>}<button className="main" onClick={save}>{e.id ? '저장' : '기록'}</button></>}>
+      {!e.id && !t.id && <Quick date={e.date} onTask={pick} onPlan={(p) => { touch(true); setStart(p.start); setEnd(p.end); set({ taskId: p.taskId, memo: p.memo, done: p.todos ?? [] }) }} />}
       <TaskSelect t={t} label="과제 선택" onPick={pick} />
       <When date={e.date} start={start} end={end} others={others} onDate={(date) => set({ date })} onTime={(a, b) => { if (a !== start || b !== end) { touch(true); setErr('') } setStart(a); setEnd(b) }}
         hint={minutes ? dur(minutes) + (parts.length > 1 ? `, ${hm(0)}을 기준으로 이틀로 나눠 저장합니다` : '') : avg ? `최근 30일 평균 ${dur(avg)}` : '숫자 네 자리로 적으면 됩니다. 예: 0930'} />

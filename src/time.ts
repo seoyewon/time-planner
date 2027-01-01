@@ -28,6 +28,10 @@ export function dur(min: number) {
 }
 export const dateLabel = (s: string) => { const d = toDate(s); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEK[weekday(s)]})` }
 
+/** 2027. 01. 01(금) */
+export const fullDate = (s: string, week = true) => `${s.replace(/-/g, '. ')}${week ? `(${WEEK[weekday(s)]})` : ''}`
+export const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER']
+
 export type Period = 'day' | 'week' | 'month' | 'year'
 export function range(p: Period, date: string): [string, string] {
   if (p === 'day') return [date, date]

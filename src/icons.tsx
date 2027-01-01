@@ -1,25 +1,25 @@
-import {
-  Baby, Backpack, Bath, Bed, BedDouble, Beer, BookOpen, Briefcase, BrushCleaning, Bus, Camera, Car, ChartPie, CalendarDays, Clapperboard, Cloud, Coffee, CookingPot, Dog, Dumbbell, Feather, Footprints, Frown, Gamepad2, GraduationCap, Handshake, Headphones, Heart, House, Laptop, MessageCircle, MessageSquareWarning, Microwave, Moon, Mountain, Music, NotebookPen, Package, Palette, Pencil, PersonStanding, Phone, Piano, Pill, Pizza, Plane, Repeat2, Salad, Scissors, Search, ShoppingBag, ShoppingCart, Smartphone, Smile, Sprout, Square, Stethoscope, Sun, Target, Timer, TrainFront, TrendingUp, Wallet, Waves, Wrench, type LucideIcon,
-} from 'lucide-react'
+import { DOODLES } from './doodles'
 
-/** 과제 아이콘은 이모지로 저장하고, 아는 이모지는 선 아이콘으로 그린다. */
-const ICONS: Record<string, LucideIcon> = {
-  '🎯': Target, '🌙': Moon, '💼': Briefcase, '🛒': ShoppingCart, '📝': NotebookPen, '⏱️': Timer, '🛁': Bath, '😴': Bed, '🥗': Salad, '🍳': CookingPot, '💊': Pill, '🩺': Stethoscope,
-  '💬': MessageCircle, '🚶': Footprints, '🎧': Headphones, '✏️': Pencil, '🪞': Feather, '🔁': Repeat2, '🤝': Handshake, '💇': Scissors, '😊': Smile, '📦': Package, '📖': BookOpen,
-  '☀️': Sun, '🚌': Bus, '🧹': BrushCleaning, '🎒': Backpack, '🏠': House, '🛏️': BedDouble, '🎮': Gamepad2, '🍻': Beer, '🚇': TrainFront, '🍕': Pizza, '🛵': Microwave, '🛍️': ShoppingBag,
-  '🗯️': MessageSquareWarning, '📱': Smartphone, '😣': Frown, '🔍': Search, '💭': Cloud, '▫️': Square,
-  '🎹': Piano, '🎵': Music, '🎨': Palette, '📷': Camera, '🎬': Clapperboard, '💻': Laptop, '🎓': GraduationCap, '📈': TrendingUp, '💰': Wallet, '💪': Dumbbell, '🧍': PersonStanding, '🏊': Waves, '⛰️': Mountain,
-  '🌱': Sprout, '❤️': Heart, '👶': Baby, '🐶': Dog, '☕': Coffee, '📞': Phone, '🚗': Car, '✈️': Plane, '🔧': Wrench,
+/** 손그림 아이콘. 과제 아이콘은 이모지로 저장하고, 아는 이모지는 그림으로 바꿔 그린다. */
+export function Doodle({ name, size = 24, weight }: { name: string; size?: number; weight?: number }) {
+  const [box, d] = DOODLES[name]
+  return <svg className="ticon" width={size} height={size} viewBox={`0 0 ${box} ${box}`} fill="none" stroke="currentColor" strokeWidth={(weight ?? (size > 40 ? 1.8 : 1.4)) * box / size} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
 }
-export const ICON_CHOICES = Object.keys(ICONS).filter((k) => k !== '▫️')
 export function TaskIcon({ icon, size = 22 }: { icon: string; size?: number }) {
-  const I = ICONS[icon]
-  return I ? <I className="ticon" size={size} strokeWidth={1.6} aria-hidden /> : <span className="ticon emo" style={{ fontSize: size * .85, width: size }} aria-hidden>{icon}</span>
+  return DOODLES[icon] ? <Doodle name={icon} size={size} /> : <span className="ticon emo" style={{ fontSize: size * .8, width: size }} aria-hidden>{icon}</span>
 }
-
-export const MENU: [id: string, name: string, icon: LucideIcon][] = [
-  ['log', '시간기록', ChartPie], ['plan', '플래너', CalendarDays], ['report', '진행상황', Search],
-  ['wage', '시급상승', Laptop], ['health', '건강', PersonStanding], ['happy', '행복', Smile],
+export const ICON_CHOICES = Object.keys(DOODLES).filter((k) => !/^[a-z]/.test(k) && k !== '▫️')
+export const STAMPS: [group: string, icons: string[]][] = [
+  ['기념', ['🎂', '🎁', '🎉', '❤️', '👑', '🏆', '⭐', '🎈', '🌸', '🍀', '🎓', '🤝']],
+  ['일상', ['✅', '📌', '🛒', '📦', '💳', '💰', '🧹', '🏠', '💇', '👶', '🐶', '🐱', '📞', '⏰']],
+  ['건강', ['💪', '🏊', '🧍', '🏥', '🩺', '💊', '🥗', '😴', '🛁', '🔥', '⚡']],
+  ['즐거움', ['📖', '🎬', '🎵', '🎹', '🎨', '📷', '🎮', '🎫', '🍕', '🍺', '🍻', '☕', '🍽️', '🍎']],
+  ['여행', ['✈️', '🧳', '🚗', '🚇', '⛺', '⛰️']],
+  ['날씨', ['🌧️', '❄️', '☂️', '💭', '🌙', '🌱', '🐰', '🐦', '🐟']],
+]
+export const MENU: [id: string, name: string, icon: string][] = [
+  ['log', '시간기록', 'log'], ['plan', '플래너', 'plan'], ['report', '진행상황', 'report'],
+  ['wage', '시급상승', 'wage'], ['health', '건강', 'health'], ['happy', '행복', 'happy'],
 ]
 
 /** 감정 얼굴: [눈, 입] */
