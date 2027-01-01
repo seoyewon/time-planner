@@ -19,7 +19,8 @@ if (process.argv.includes('--remove')) {
   console.log('자동 백업을 껐습니다.')
 } else {
   const config = readFileSync(join(here, '../src/config.ts'), 'utf8')
-  const api = ['SUPABASE_URL', 'SUPABASE_KEY'].map((n) => config.match(new RegExp(`${n}: string = .*'([^']+)'`))[1]).join(' ')
+  const api = ['SUPABASE_URL', 'SUPABASE_KEY'].map((n) => config.match(new RegExp(`${n}: string = .*'([^'\\n]+)'`))?.[1]).join(' ')
+  if (!/^https:\/\/[a-z0-9]+\.supabase\.co sb_publishable_\S+$/.test(api)) throw new Error('src/config.ts에서 서버 주소와 키를 읽지 못했습니다.')
   mkdirSync(app, { recursive: true }); mkdirSync(dirname(plist), { recursive: true })
   copyFileSync(join(here, 'backup.mjs'), join(app, 'backup.mjs'))
   // 노드를 업데이트해 경로가 바뀌어도 찾을 수 있게 실행할 때마다 고른다.

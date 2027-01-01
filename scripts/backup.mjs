@@ -8,7 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
-const SERVICE = 'time-planner-backup'
+const SERVICE = process.env.TIME_PLANNER_KEYCHAIN ?? 'time-planner-backup'
 const PAGE = 500
 export class AuthError extends Error {}
 
@@ -51,6 +51,8 @@ export async function backup({ dir, vault, ask, force = false, now = new Date(),
     try { access = await token('refresh_token', { refresh_token: saved.refresh }, ctx) }
     catch (e) { if (!(e instanceof AuthError)) throw e; why = '로그인이 풀렸습니다. ' }
   }
+  // 서버에 닿지 않는데 비밀번호부터 묻지 않는다.
+  if (!access && !(await ctx.fetch(`${ctx.url}/auth/v1/health`, { headers: { apikey: ctx.key } })).ok) throw new Error('서버에 연결하지 못했습니다.')
   while (!access) {
     const who = await ask(why, vault.get()?.email ?? '')
     if (!who) throw new AuthError('로그인을 나중으로 미뤘습니다.')
@@ -107,7 +109,7 @@ async function main() {
       return
     } catch (e) {
       // 잠에서 막 깨면 인터넷이 늦게 붙는다. 그래도 안 되면 다음 날 다시 한다.
-      if (!(e instanceof AuthError) && left > 1) { await wait(30_000); continue }
+      if (!(e instanceof AuthError) && left > 1) { log(`다시 시도: ${e.message}`); await wait(30_000); continue }
       log(`실패: ${e.message}`)
       if (!(e instanceof AuthError) && now.getDate() >= 5) await notify('이번 달 백업을 아직 못 했습니다. 내일 다시 시도합니다.')
       process.exitCode = 1

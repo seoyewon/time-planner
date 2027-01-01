@@ -7,10 +7,11 @@ import { AuthError, backup } from '../scripts/backup.mjs'
 import { Db } from '../src/db'
 import { Store, uid } from '../src/store'
 
-function setup(rows, { short = 0 } = {}) {
+function setup(rows, { short = 0, down = false } = {}) {
   let valid = '', n = 0, value = null
   const fetch = async (href, init) => {
     const u = new URL(href)
+    if (u.pathname === '/auth/v1/health') return new Response('{}', { status: down ? 503 : 200 })
     if (u.pathname === '/auth/v1/token') {
       const b = JSON.parse(init.body)
       if (b.password !== 'correct' && !(valid && b.refresh_token === valid)) return Response.json({ msg: 'invalid' }, { status: 400 })
@@ -59,5 +60,10 @@ describe('자동 백업', () => {
     await expect(backup({ ...a.o, ask: async () => null })).rejects.toBeInstanceOf(AuthError)
     await expect(backup(b.o)).rejects.toThrow('1203/1204')
     expect([...readdirSync(a.o.dir), ...readdirSync(b.o.dir)]).toEqual([])
+  })
+  it('서버에 닿지 않으면 로그인을 묻지 않는다', async () => {
+    const { o, asked } = setup(many, { down: true })
+    await expect(backup(o)).rejects.toThrow('서버에 연결하지 못했습니다.')
+    expect(asked).toEqual([])
   })
 })
